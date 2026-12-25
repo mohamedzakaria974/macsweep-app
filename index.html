@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MacSweep: a clean Mac and one bar for everything</title>
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="icon" type="image/png" sizes="180x180" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<meta name="description" content="MacSweep cleans your Mac and adds a command bar with clipboard history, window management, developer tools and more.">
+<style>
+  :root {
+    color-scheme: dark;
+    --page: #0a0d14; --raised: #121724; --line: rgba(255, 255, 255, 0.09);
+    --ink: #e9edf5; --soft: #98a2b6; --faint: #5f6a80;
+    --teal: #2bd4cc; --blue: #4d8dff; --violet: #9a73ff;
+    --brand: linear-gradient(120deg, var(--teal), var(--blue) 50%, var(--violet));
+    --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; color: var(--ink); background: var(--page);
+    font: 17px/1.6 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  /* Two soft lights behind the page instead of a flat black. */
+  body::before {
+    content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+    background:
+      radial-gradient(900px 520px at 12% -8%, rgba(43, 212, 204, 0.16), transparent 62%),
+      radial-gradient(900px 620px at 92% 4%, rgba(154, 115, 255, 0.18), transparent 60%);
+  }
+  a { color: inherit; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 28px; }
+
+  header { position: sticky; top: 0; z-index: 5; backdrop-filter: blur(18px); background: rgba(10, 13, 20, 0.72); border-bottom: 1px solid var(--line); }
+  header .wrap { display: flex; align-items: center; justify-content: space-between; height: 64px; }
+  .brand { display: flex; align-items: center; gap: 11px; font-weight: 650; font-size: 18px; letter-spacing: -0.01em; text-decoration: none; }
+  .mark { width: 32px; height: 32px; border-radius: 9px; background: var(--brand); display: grid; place-items: center; font-size: 17px; color: #fff; box-shadow: 0 6px 20px rgba(77, 141, 255, 0.4); }
+  nav { display: flex; align-items: center; gap: 26px; font-size: 15px; }
+  nav a { color: var(--soft); text-decoration: none; transition: color 0.2s; }
+  nav a:hover { color: var(--ink); }
+  nav .pill { color: var(--ink); padding: 8px 16px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); border: 1px solid var(--line); }
+
+  .hero { display: grid; grid-template-columns: 1.05fr 1fr; gap: 56px; align-items: center; padding: 84px 0 96px; }
+  .eyebrow { display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--soft); border: 1px solid var(--line); border-radius: 999px; padding: 6px 13px; background: rgba(255, 255, 255, 0.04); }
+  .eyebrow i { width: 7px; height: 7px; border-radius: 50%; background: var(--teal); box-shadow: 0 0 10px var(--teal); }
+  h1 { font-size: clamp(40px, 5.4vw, 68px); line-height: 1.03; letter-spacing: -0.035em; margin: 22px 0 20px; font-weight: 700; }
+  h1 em { font-style: normal; background: var(--brand); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .lead { color: var(--soft); font-size: 19.5px; max-width: 520px; margin: 0 0 32px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  .button { display: inline-flex; align-items: center; gap: 9px; padding: 14px 24px; border-radius: 13px; background: var(--brand); color: #fff; font-weight: 600; text-decoration: none; font-size: 16.5px; border: 0; cursor: pointer; box-shadow: 0 12px 34px rgba(77, 141, 255, 0.34); transition: transform 0.2s, box-shadow 0.2s; }
+  .button:hover { transform: translateY(-2px); box-shadow: 0 16px 40px rgba(77, 141, 255, 0.46); }
+  .button.quiet { background: rgba(255, 255, 255, 0.06); border: 1px solid var(--line); box-shadow: none; }
+  .button.quiet:hover { background: rgba(255, 255, 255, 0.1); box-shadow: none; }
+  .note { color: var(--faint); font-size: 14px; margin-top: 18px; }
+
+  /* The product in one picture: a desktop with the command bar open and the dock on its edge. */
+  .stage { position: relative; height: 440px; border-radius: 22px; border: 1px solid var(--line); overflow: hidden;
+    background: linear-gradient(160deg, #1a2238, #10141f 60%); box-shadow: 0 40px 90px rgba(0, 0, 0, 0.55); }
+  .stage::before { content: ""; position: absolute; inset: 0; background: radial-gradient(420px 260px at 30% 20%, rgba(77, 141, 255, 0.22), transparent 70%); }
+  .bar { position: absolute; left: 7%; right: 22%; top: 17%; border-radius: 15px; background: rgba(28, 33, 48, 0.92); border: 1px solid rgba(255, 255, 255, 0.13); box-shadow: 0 26px 60px rgba(0, 0, 0, 0.5); overflow: hidden; }
+  .bar .field { display: flex; align-items: center; gap: 11px; padding: 15px 18px; border-bottom: 1px solid var(--line); font-size: 18px; min-height: 57px; }
+  .bar .field svg { flex: none; opacity: 0.55; }
+  .caret { width: 2px; height: 21px; background: var(--blue); animation: blink 1s steps(2) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .bar .row { display: flex; justify-content: space-between; align-items: center; padding: 10px 18px; font-size: 14.5px; }
+  .bar .row.on { background: rgba(77, 141, 255, 0.2); }
+  .bar .row small { color: var(--soft); font-size: 12px; }
+  .dock { position: absolute; right: 0; top: 50%; transform: translateY(-50%); width: 62px; padding: 34px 0 30px; background: #000;
+    border-radius: 26px 0 0 26px; display: grid; gap: 15px; justify-items: center; }
+  .dock::before, .dock::after { content: ""; position: absolute; right: 0; width: 26px; height: 26px; }
+  .dock::before { top: -26px; background: radial-gradient(circle at 0 0, transparent 26px, #000 27px); }
+  .dock::after { bottom: -26px; background: radial-gradient(circle at 0 100%, transparent 26px, #000 27px); }
+  .ring { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-size: 10.5px; font-weight: 600; color: rgba(255, 255, 255, 0.86);
+    background: conic-gradient(var(--tone, rgba(255, 255, 255, 0.82)) calc(var(--v) * 1%), rgba(255, 255, 255, 0.13) 0);
+    -webkit-mask: radial-gradient(circle, transparent 13.5px, #000 14.5px); mask: radial-gradient(circle, transparent 13.5px, #000 14.5px); }
+  .gauge { position: relative; width: 40px; height: 40px; }
+  .gauge span { position: absolute; inset: 0; display: grid; place-items: center; font-size: 10.5px; font-weight: 600; color: rgba(255, 255, 255, 0.86); }
+
+  section { padding: 92px 0; border-top: 1px solid var(--line); }
+  .kicker { font-size: 13.5px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--teal); font-weight: 600; }
+  h2 { font-size: clamp(30px, 3.6vw, 44px); letter-spacing: -0.03em; line-height: 1.1; margin: 12px 0 12px; }
+  .sub { color: var(--soft); max-width: 600px; margin: 0 0 44px; font-size: 18px; }
+
+  .bento { display: grid; grid-template-columns: repeat(6, 1fr); gap: 16px; }
+  .tile { grid-column: span 2; background: var(--raised); border: 1px solid var(--line); border-radius: 20px; padding: 26px; transition: transform 0.25s, border-color 0.25s; }
+  .tile:hover { transform: translateY(-4px); border-color: rgba(255, 255, 255, 0.2); }
+  .tile.wide { grid-column: span 3; }
+  .glyph { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; font-size: 20px; margin-bottom: 18px; color: #fff; background: var(--tint, var(--brand)); }
+  .mini-ring { width: 20px; height: 20px; border-radius: 50%; border: 3.5px solid rgba(255, 255, 255, 0.85); border-right-color: rgba(255, 255, 255, 0.2); }
+  .tile h3 { margin: 0 0 8px; font-size: 19.5px; letter-spacing: -0.01em; }
+  .tile p { margin: 0; color: var(--soft); font-size: 15.5px; }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 10px; }
+  .chips code { font: 14.5px var(--mono); padding: 9px 14px; border-radius: 10px; background: var(--raised); border: 1px solid var(--line); color: var(--ink); }
+  .chips code b { color: var(--soft); font-weight: 400; }
+
+  .toggle { display: inline-flex; background: var(--raised); border: 1px solid var(--line); border-radius: 12px; padding: 4px; margin-bottom: 30px; }
+  .toggle button { border: 0; background: none; color: var(--soft); padding: 8px 18px; border-radius: 9px; font-size: 15px; cursor: pointer; font-family: inherit; }
+  .toggle button.on { background: rgba(255, 255, 255, 0.11); color: var(--ink); font-weight: 600; }
+  .plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 18px; align-items: stretch; }
+  .plan { position: relative; display: flex; flex-direction: column; background: var(--raised); border: 1px solid var(--line); border-radius: 22px; padding: 30px; }
+  .plan.best { border-color: transparent; background: linear-gradient(var(--raised), var(--raised)) padding-box, var(--brand) border-box; border: 1.5px solid transparent; }
+  .badge { position: absolute; top: 22px; right: 22px; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: rgba(77, 141, 255, 0.2); color: #a9c6ff; }
+  .plan h3 { margin: 0; font-size: 20px; }
+  .price { font-size: 44px; font-weight: 700; letter-spacing: -0.03em; margin: 16px 0 0; line-height: 1; }
+  .per { color: var(--faint); font-size: 14px; margin-top: 8px; min-height: 22px; }
+  .plan ul { list-style: none; padding: 0; margin: 24px 0 28px; flex: 1; }
+  .plan li { color: var(--soft); font-size: 15.5px; padding: 6px 0 6px 26px; position: relative; }
+  .plan li::before { content: "✓"; position: absolute; left: 0; color: var(--teal); font-weight: 700; }
+  .plan .button { justify-content: center; }
+
+  .release { background: var(--raised); border: 1px solid var(--line); border-radius: 16px; margin-bottom: 12px; overflow: hidden; }
+  .release summary { cursor: pointer; padding: 18px 22px; font-weight: 600; font-size: 17.5px; list-style: none; display: flex; justify-content: space-between; }
+  .release summary::after { content: "+"; color: var(--faint); font-weight: 400; }
+  .release[open] summary::after { content: "–"; }
+  .release .body { padding: 0 22px 18px; }
+  .release h4 { margin: 12px 0 4px; font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--teal); }
+  .release ul { margin: 4px 0; padding-left: 20px; color: var(--soft); font-size: 15.5px; }
+
+  .closing { text-align: center; }
+  .closing .sub { margin: 0 auto 30px; }
+  footer { border-top: 1px solid var(--line); padding: 30px 0 46px; color: var(--faint); font-size: 14px; }
+
+  .reveal { opacity: 0; transform: translateY(18px); transition: opacity 0.6s ease, transform 0.6s ease; }
+  .reveal.seen { opacity: 1; transform: none; }
+  @media (prefers-reduced-motion: reduce) { .reveal { opacity: 1; transform: none; transition: none; } .caret { animation: none; } html { scroll-behavior: auto; } }
+  @media (max-width: 900px) {
+    .hero { grid-template-columns: 1fr; padding: 56px 0 64px; }
+    .tile, .tile.wide { grid-column: span 6; }
+    nav a:not(.pill) { display: none; }
+    section { padding: 64px 0; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <a class="brand" href="#top"><img src="icon.png" alt="" width="30" height="30">MacSweep</a>
+    <nav><a href="#features">Features</a><a href="#plans">Plans</a><a href="#releases">Release notes</a><a class="pill" href="#download">Download</a></nav>
+  </div>
+</header>
+
+<main class="wrap" id="top">
+  <div class="hero" id="download">
+    <div>
+      <span class="eyebrow"><i></i><span id="version-line">For macOS 14 and later</span></span>
+      <h1>A clean Mac, and <em>one bar for everything</em></h1>
+      <p class="lead">MacSweep frees up space, then waits behind Option-Space: apps, files, clipboard history, windows, developer tools and more, without leaving the keyboard.</p>
+      <div class="actions">
+        <a class="button" id="download-button" href="#releases">Download MacSweep</a>
+        <a class="button quiet" href="#features">See what it does</a>
+      </div>
+      <p class="note">Free for 7 days with everything unlocked. No account needed.</p>
+    </div>
+    <div class="stage" aria-hidden="true">
+      <div class="bar">
+        <div class="field">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>
+          <span id="typed"></span><span class="caret"></span>
+        </div>
+        <div id="rows"></div>
+      </div>
+      <div class="dock">
+        <div class="gauge"><div class="ring" style="--v: 23"></div><span>23</span></div>
+        <div class="gauge"><div class="ring" style="--v: 54"></div><span>54</span></div>
+        <div class="gauge"><div class="ring" style="--v: 86; --tone: #ffc76b"></div><span>86</span></div>
+        <div class="gauge"><div class="ring" style="--v: 71"></div><span>71</span></div>
+      </div>
+    </div>
+  </div>
+
+  <section id="features">
+    <div class="kicker reveal">What it does</div>
+    <h2 class="reveal">Cleaning you can trust.<br>Utilities you reach for all day.</h2>
+    <p class="sub reveal">Everything is local: your files, your clipboard and your license check never leave the Mac.</p>
+    <div class="bento">
+      <div class="tile wide reveal"><div class="glyph">✦</div><h3>Clean up safely</h3><p>System junk, large files, duplicates, developer build folders and app leftovers. Everything goes to the Trash first, and system folders are never touched.</p></div>
+      <div class="tile wide reveal"><div class="glyph" style="--tint: linear-gradient(135deg, #ff7a59, #ff4f8b)">⌘</div><h3>Command bar</h3><p>Open apps and files, calculate, convert units, start timers and run system commands. The things you run most rise to the top.</p></div>
+      <div class="tile reveal"><div class="glyph" style="--tint: linear-gradient(135deg, #4d8dff, #6f6bff)">⧉</div><h3>Clipboard and snippets</h3><p>Searchable history with pinning, and snippets that expand as you type. Copied passwords are never kept.</p></div>
+      <div class="tile reveal"><div class="glyph" style="--tint: linear-gradient(135deg, #9a73ff, #c86bff)">◧</div><h3>Windows and notes</h3><p>Snap windows to halves, thirds and quarters, and keep a floating note above everything.</p></div>
+      <div class="tile reveal"><div class="glyph" style="--tint: linear-gradient(135deg, #2bd4cc, #37b6ff)">⚡</div><h3>Power and network</h3><p>Battery of your Mac, AirPods, mouse and keyboard, with ping, DNS look-up and a speed test.</p></div>
+      <div class="tile wide reveal"><div class="glyph" style="--tint: linear-gradient(135deg, #3ddc97, #2bd4cc)">&lt;/&gt;</div><h3>Developer tools</h3><p>Stop whatever holds a port, open a project, boot a simulator, connect over SSH, decode a JWT, convert bases and timestamps.</p></div>
+      <div class="tile wide reveal"><div class="glyph" style="--tint: #000; border: 1px solid rgba(255, 255, 255, 0.16)"><span class="mini-ring"></span></div><h3>The MacSweep Dock</h3><p>A slim bar on the screen edge that opens into live rings for processor, memory, storage, battery, network and your timer. Choose the widgets you want.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="kicker reveal">Just type</div>
+    <h2 class="reveal">No menus to learn</h2>
+    <p class="sub reveal">Press Option-Space and write what you want.</p>
+    <div class="chips reveal">
+      <code>safari</code><code>2+2*5</code><code>10 km to mi</code><code>timer 10m <b>tea</b></code><code>time tokyo</code><code>translate hello <b>to arabic</b></code><code>clipboard: uppercase</code>
+      <code>window left half</code><code>port 3000</code><code>proj <b>name</b></code><code>ping <b>host</b></code><code>battery</code><code>0xff</code><code>#FF8800</code><code>http 404</code>
+    </div>
+  </section>
+
+  <section id="plans">
+    <div class="kicker reveal">Plans</div>
+    <h2 class="reveal">Scanning is always free</h2>
+    <p class="sub reveal">Start with seven days of everything. Keep the Free plan for as long as you like.</p>
+    <div class="toggle reveal" role="group" aria-label="Billing period">
+      <button data-period="monthly">Monthly</button><button data-period="yearly" class="on">Yearly</button>
+    </div>
+    <div class="plans reveal" id="plan-grid"></div>
+  </section>
+
+  <section id="releases">
+    <div class="kicker reveal">Release notes</div>
+    <h2 class="reveal">What changed</h2>
+    <p class="sub reveal" id="release-sub">The latest versions, newest first.</p>
+    <div id="release-list"></div>
+  </section>
+
+  <section class="closing">
+    <h2 class="reveal">Give your Mac some room</h2>
+    <p class="sub reveal">Download, run a Smart Scan, and press Option-Space.</p>
+    <a class="button reveal" id="download-again" href="#download">Download MacSweep</a>
+  </section>
+</main>
+
+<footer><div class="wrap">MacSweep activates with a link or a license file and checks it on your Mac. Questions: <a href="mailto:mohamedzakaria974@gmail.com">mohamedzakaria974@gmail.com</a></div></footer>
+
+<script>
+  // Prices repeat PlanCatalog.swift; keep the two in step. Amounts are in US dollars.
+  const PLANS = [
+    { id: "free", name: "Free", monthly: 0, yearly: 0, points: ["Scan with every tool", "Remove up to 500 MB each month", "Command bar, clipboard history, snippets", "Window management", "Device batteries and the dock"] },
+    { id: "pro", name: "Pro", monthly: 4.99, yearly: 39.99, best: true, points: ["Unlimited cleaning", "Translator, text tools and file search", "Floating notes and network tools", "One Mac", "Students pay half"] },
+    { id: "business", name: "Business", monthly: 9.99, yearly: 79.99, perUser: true, points: ["Everything in Pro", "Priced per user, one Mac each", "AI chat with your choice of model", "Script commands and developer tools", "Command-line cleaning, background scans"] },
+  ];
+  // Checkout links from your payment provider. While one is empty, its button offers the free trial instead.
+  const CHECKOUT = { pro: { monthly: "", yearly: "" }, business: { monthly: "", yearly: "" } };
+
+  const EXAMPLES = [
+    { text: "10 km to mi", rows: [["6.2137 mi", "Copy Answer"], ["Search Google for “10 km to mi”", "Quicklink"]] },
+    { text: "port 3000", rows: [["Stop node on port 3000", "Port"], ["Listening Ports", "Developer"]] },
+    { text: "window left", rows: [["Window: Left Half", "Window"], ["Window: Left Third", "Window"]] },
+    { text: "clip", rows: [["Clipboard History", "Command"], ["Clipboard: Uppercase", "Text"]] },
+  ];
+
+  let period = "yearly";
+  let downloadLink = "#releases";
+
+  function element(tag, text, className) {
+    const node = document.createElement(tag);
+    if (text) node.textContent = text;
+    if (className) node.className = className;
+    return node;
+  }
+
+  function showPlans() {
+    const grid = document.getElementById("plan-grid");
+    grid.replaceChildren();
+    for (const plan of PLANS) {
+      const card = element("div", "", "plan" + (plan.best ? " best" : ""));
+      if (plan.best) card.append(element("span", "Recommended", "badge"));
+      card.append(element("h3", plan.name));
+      const amount = plan[period];
+      card.append(element("div", amount === 0 ? "$0" : "$" + amount.toFixed(2), "price"));
+      const saving = plan.monthly > 0 ? Math.floor((1 - plan.yearly / (plan.monthly * 12)) * 100) : 0;
+      const each = plan.perUser ? "per user, " : "";
+      const per = amount === 0 ? "for as long as you like" : each + (period === "monthly" ? "per month" : "per year, " + saving + "% less than monthly");
+      card.append(element("div", per, "per"));
+      const list = element("ul");
+      for (const point of plan.points) list.append(element("li", point));
+      card.append(list);
+      const checkout = (CHECKOUT[plan.id] || {})[period];
+      const button = element("a", checkout ? "Buy " + plan.name : "Download and try free", "button" + (plan.best ? "" : " quiet"));
+      button.href = checkout || downloadLink;
+      card.append(button);
+      grid.append(card);
+    }
+  }
+
+  for (const button of document.querySelectorAll(".toggle button")) {
+    button.addEventListener("click", () => {
+      period = button.dataset.period;
+      for (const other of document.querySelectorAll(".toggle button")) other.classList.toggle("on", other === button);
+      showPlans();
+    });
+  }
+
+  // The command bar in the picture types one example after another.
+  function showExample(example, length) {
+    document.getElementById("typed").textContent = example.text.slice(0, length);
+    const rows = document.getElementById("rows");
+    rows.replaceChildren();
+    if (length < example.text.length) return;
+    example.rows.forEach(([title, kind], index) => {
+      const row = element("div", "", "row" + (index === 0 ? " on" : ""));
+      row.append(element("span", title), element("small", kind));
+      rows.append(row);
+    });
+  }
+
+  const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (still) {
+    showExample(EXAMPLES[0], EXAMPLES[0].text.length);
+  } else {
+    let which = 0, typed = 0, wait = 0;
+    setInterval(() => {
+      const example = EXAMPLES[which];
+      if (typed < example.text.length) { typed += 1; showExample(example, typed); return; }
+      wait += 1;
+      if (wait > 22) { which = (which + 1) % EXAMPLES.length; typed = 0; wait = 0; showExample(EXAMPLES[which], 0); }
+    }, 95);
+  }
+
+  // The changelog is the single source for the latest version and the notes.
+  function readChangelog(text) {
+    const releases = [];
+    let release = null, group = null;
+    for (const line of text.split("\n")) {
+      if (line.startsWith("## ")) { release = { version: line.slice(3).trim(), groups: [] }; releases.push(release); group = null; }
+      else if (line.startsWith("### ") && release) { group = { title: line.slice(4).trim(), items: [] }; release.groups.push(group); }
+      else if (line.startsWith("- ") && group) { group.items.push(line.slice(2).replaceAll("`", "")); }
+    }
+    return releases;
+  }
+
+  function showReleases(releases) {
+    const list = document.getElementById("release-list");
+    list.replaceChildren();
+    releases.slice(0, 8).forEach((release, index) => {
+      const block = element("details", "", "release");
+      block.open = index === 0;
+      block.append(element("summary", "MacSweep " + release.version));
+      const body = element("div", "", "body");
+      for (const group of release.groups) {
+        body.append(element("h4", group.title));
+        const items = element("ul");
+        for (const item of group.items) items.append(element("li", item));
+        body.append(items);
+      }
+      block.append(body);
+      list.append(block);
+    });
+  }
+
+  const watcher = new IntersectionObserver(entries => {
+    for (const entry of entries) if (entry.isIntersecting) { entry.target.classList.add("seen"); watcher.unobserve(entry.target); }
+  }, { threshold: 0.12 });
+  for (const node of document.querySelectorAll(".reveal")) watcher.observe(node);
+
+  showPlans();
+  fetch("CHANGELOG.md").then(response => response.ok ? response.text() : Promise.reject()).then(text => {
+    const releases = readChangelog(text);
+    if (!releases.length) return;
+    const latest = releases[0].version;
+    downloadLink = "MacSweep-" + latest + ".dmg";
+    for (const id of ["download-button", "download-again"]) {
+      const button = document.getElementById(id);
+      button.href = downloadLink;
+      button.textContent = "Download MacSweep " + latest;
+    }
+    document.getElementById("version-line").textContent = "Version " + latest + " · macOS 14 and later";
+    showPlans();
+    showReleases(releases);
+  }).catch(() => {
+    document.getElementById("release-sub").textContent = "Release notes appear here once the site is published with its changelog.";
+  });
+</script>
+</body>
+</html>
